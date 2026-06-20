@@ -1,0 +1,1677 @@
+/* ═══════════════════════════════════════════════════════
+   VectorShift Pipeline Builder — Design System
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Google Font ── */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+/* ── CSS Custom Properties (Design Tokens) ── */
+:root {
+  /* Background layers */
+  --bg-primary: #0a0d14;
+  --bg-secondary: #0f1219;
+  --bg-surface: #1a1a1e;
+  --bg-surface-hover: #222226;
+  --bg-toolbar: #18181b;
+
+  /* Accent gradient */
+  --accent-start: #7c3aed;
+  --accent-end: #3b82f6;
+  --accent-gradient: linear-gradient(135deg, var(--accent-start), var(--accent-end));
+
+  /* Node category colors */
+  --color-input: #10b981;
+  --color-output: #f59e0b;
+  --color-llm: #8b5cf6;
+  --color-text: #3b82f6;
+  --color-api: #ec4899;
+  --color-filter: #14b8a6;
+  --color-merge: #ef4444;
+  --color-timer: #06b6d4;
+  --color-note: #84cc16;
+
+  /* RGB counterparts for glow transparency */
+  --color-input-rgb: 16, 185, 129;
+  --color-output-rgb: 245, 158, 11;
+  --color-llm-rgb: 139, 92, 246;
+  --color-text-rgb: 59, 130, 246;
+  --color-api-rgb: 236, 72, 153;
+  --color-filter-rgb: 20, 184, 166;
+  --color-merge-rgb: 239, 68, 68;
+  --color-timer-rgb: 6, 182, 212;
+  --color-note-rgb: 132, 204, 22;
+
+  /* Text */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  /* Borders */
+  --border-subtle: rgba(148, 163, 184, 0.1);
+  --border-active: rgba(148, 163, 184, 0.25);
+
+  /* Shadows */
+  --shadow-node: 0 4px 24px rgba(0, 0, 0, 0.4), 0 1px 4px rgba(0, 0, 0, 0.3);
+  --shadow-node-hover: 0 8px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 20px rgba(124, 58, 237, 0.15);
+
+  /* Spacing */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  /* Transitions */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.25s ease;
+  --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Global Reset & Base ── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
+    'Oxygen', 'Ubuntu', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  overflow: hidden;
+  height: 100vh;
+}
+
+#root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+code {
+  font-family: 'JetBrains Mono', 'Fira Code', source-code-pro, Menlo, Monaco,
+    Consolas, 'Courier New', monospace;
+}
+
+/* ═══════════════════════════════════════════════════════
+   App Layout
+   ═══════════════════════════════════════════════════════ */
+.app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg-primary);
+}
+
+/* ═══════════════════════════════════════════════════════
+   Toolbar (n8n-Style Floating Glass Nav)
+   ═══════════════════════════════════════════════════════ */
+.toolbar {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 13, 20, 0.7) !important;
+  backdrop-filter: blur(24px) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 99px;
+  padding: 8px 24px;
+  z-index: 100;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 95%;
+}
+
+.toolbar-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-bottom: 0 !important;
+  white-space: nowrap;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  padding-right: 16px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+
+.toolbar-nodes {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ── Draggable Node Pills ── */
+.draggable-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  cursor: grab;
+  transition: all var(--transition-smooth);
+  user-select: none;
+  position: relative;
+  overflow: visible; /* Ensure tooltips are not clipped */
+  
+  /* Hardware acceleration to prevent subpixel rendering blur */
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+}
+
+.draggable-node::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--node-accent, var(--accent-start));
+  border-radius: 3px 0 0 3px;
+  opacity: 0.7;
+  transition: opacity var(--transition-fast);
+}
+
+.draggable-node:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-active);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.draggable-node:hover::before {
+  opacity: 1;
+}
+
+.draggable-node:active {
+  cursor: grabbing;
+  /* Disable transform & transitions during dragging to keep native HTML5 drag image perfectly crisp */
+  transform: none !important;
+  transition: none !important;
+  background: var(--bg-surface-hover) !important;
+  border-color: rgba(var(--accent-start), 0.5) !important;
+}
+
+.draggable-node-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.draggable-node-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  letter-spacing: 0.2px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   React Flow Canvas Overrides
+   ═══════════════════════════════════════════════════════ */
+.react-flow__pane {
+  background: transparent !important;
+}
+
+.pipeline-canvas {
+  flex: 1;
+  width: 100%;
+  position: relative;
+  background: #09090b;
+  overflow: hidden;
+}
+
+
+/* Grid dots */
+.react-flow__background pattern circle {
+  fill: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Selection box */
+.react-flow__selection {
+  background: rgba(124, 58, 237, 0.08) !important;
+  border: 1px solid rgba(124, 58, 237, 0.3) !important;
+}
+
+/* Edges (Glowing Dynamic Gradient Conduit Pipes) */
+.edge-conduit-bg {
+  stroke: rgba(255, 255, 255, 0.05) !important;
+  stroke-width: 5px !important;
+  fill: none !important;
+  stroke-linecap: round !important;
+  transition: stroke 0.25s ease, stroke-width 0.25s ease !important;
+}
+
+.react-flow__edge:hover .edge-conduit-bg,
+.react-flow__edge.selected .edge-conduit-bg {
+  stroke: rgba(255, 255, 255, 0.09) !important;
+  stroke-width: 6px !important;
+}
+
+.edge-glow-path {
+  stroke: #ffffff !important;
+  stroke-width: 2px !important;
+  fill: none !important;
+  stroke-linecap: round !important;
+  transition: stroke 0.25s ease, stroke-width 0.25s ease !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)) !important;
+}
+
+.react-flow__edge:hover .edge-glow-path,
+.react-flow__edge.selected .edge-glow-path {
+  stroke: #ffffff !important;
+  stroke-width: 3px !important;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.6)) !important;
+}
+
+/* Inherit edge stroke for arrowhead markers */
+.react-flow__arrowhead path {
+  fill: #ffffff !important;
+  stroke: #ffffff !important;
+  transition: fill 0.25s ease, stroke 0.25s ease !important;
+}
+
+.react-flow__edge:hover .react-flow__arrowhead path,
+.react-flow__edge.selected .react-flow__arrowhead path {
+  fill: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+/* Pulsing stream connection animation */
+.react-flow__edge.animated .edge-glow-path {
+  stroke-dasharray: 6 12 !important;
+  animation: edge-fluid-flow 0.8s linear infinite !important;
+}
+
+@keyframes edge-fluid-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+/* Connection line (when dragging to connect) */
+.react-flow__connection-path {
+  stroke: #ffffff !important;
+  stroke-width: 2 !important;
+  stroke-dasharray: 5 5;
+}
+
+/* Controls panel */
+.react-flow__controls {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  padding: 6px !important;
+  background: rgba(22, 22, 26, 0.75) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 10px 30px -10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  left: 24px !important;
+  bottom: 24px !important;
+  transition: transform 0.2s ease, border-color 0.2s ease !important;
+}
+
+.react-flow__controls:hover {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.react-flow__controls-button {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 10px !important;
+  color: rgba(255, 255, 255, 0.55) !important;
+  width: 34px !important;
+  height: 34px !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.react-flow__controls-button:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.react-flow__controls-button:active {
+  transform: scale(0.92) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+  transition: transform 0.2s ease !important;
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.react-flow__controls-button:hover svg {
+  transform: scale(1.05);
+}
+
+/* MiniMap */
+.react-flow__minimap {
+  background: rgba(22, 22, 26, 0.75) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 10px 30px -10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  overflow: hidden;
+  right: 24px !important;
+  bottom: 24px !important;
+  transition: border-color 0.2s ease !important;
+}
+
+.react-flow__minimap:hover {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.react-flow__minimap-mask {
+  fill: rgba(255, 255, 255, 0.02) !important;
+  stroke: rgba(255, 255, 255, 0.15) !important;
+  stroke-width: 1.5 !important;
+}
+
+/* ═══════════════════════════════════════════════════════
+   Base Node — Premium Glassmorphism Card
+   ═══════════════════════════════════════════════════════ */
+.base-node {
+  min-width: 240px;
+  background: rgba(20, 20, 25, 0.8) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(var(--node-accent-rgb), 0.22) !important;
+  border-radius: 12px !important;
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.15),
+    0 10px 30px -10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  position: relative;
+  overflow: visible;
+
+  /* Hardware acceleration to prevent subpixel rendering blur */
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+}
+
+.base-node:hover {
+  border-color: rgba(var(--node-accent-rgb), 0.55) !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 
+    0 12px 40px -10px rgba(0, 0, 0, 0.6),
+    0 0 15px rgba(var(--node-accent-rgb), 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Selected state (ReactFlow adds this) - subtle glowing aura */
+.react-flow__node.selected .base-node {
+  border-color: rgba(var(--node-accent-rgb), 0.8) !important;
+  box-shadow: 
+    0 12px 40px -10px rgba(0, 0, 0, 0.6),
+    0 0 20px rgba(var(--node-accent-rgb), 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+/* ── Node Header ── */
+.node-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(var(--node-accent-rgb), 0.15);
+  background: linear-gradient(to bottom, rgba(var(--node-accent-rgb), 0.08) 0%, rgba(var(--node-accent-rgb), 0.01) 100%) !important;
+  border-radius: 12px 12px 0 0;
+}
+
+.node-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--node-accent);
+  background: rgba(var(--node-accent-rgb), 0.12);
+  border: 1px solid rgba(var(--node-accent-rgb), 0.2);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.node-title-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.node-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 0.1px;
+  text-transform: capitalize;
+}
+
+.node-subtitle {
+  font-size: 10px;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  color: var(--text-muted);
+  opacity: 0.65;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.node-collapse-btn,
+.node-delete-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border-radius: 50%;
+  transition: all 0.2s ease;
+  opacity: 0.6;
+}
+
+.node-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.node-collapse-btn svg {
+  transition: transform 0.2s ease;
+}
+
+.node-collapse-btn.collapsed svg {
+  transform: rotate(-90deg);
+}
+
+.node-delete-btn {
+  margin-left: auto;
+}
+
+.node-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+  opacity: 1;
+}
+
+/* ── Node Body ── */
+.node-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.node-body span {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Form fields inside nodes */
+.node-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.45);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.node-body input[type="text"],
+.node-body input[type="number"],
+.node-body textarea,
+.node-body select {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-family: 'Inter', sans-serif;
+  color: var(--text-primary);
+  background: rgba(10, 10, 12, 0.45) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 8px !important;
+  outline: none;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  -webkit-appearance: none;
+}
+
+.node-body input[type="text"]:focus,
+.node-body input[type="number"]:focus,
+.node-body textarea:focus,
+.node-body select:focus {
+  border-color: var(--node-accent) !important;
+  box-shadow: 0 0 0 3px rgba(var(--node-accent-rgb), 0.15) !important;
+  background: rgba(10, 10, 12, 0.6) !important;
+}
+
+.node-body input[type="text"]:hover,
+.node-body input[type="number"]:hover,
+.node-body textarea:hover,
+.node-body select:hover {
+  border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+.node-body textarea {
+  resize: vertical;
+  min-height: 60px;
+  line-height: 1.5;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace !important;
+}
+
+.node-body select {
+  cursor: pointer;
+  padding-right: 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+
+.node-body select option {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+/* Checkbox styling */
+.checkbox-label {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent-start);
+  cursor: pointer;
+}
+
+/* ── Handle Styles (Hardware Connector Socket Ports) ── */
+.react-flow__handle {
+  width: 10px !important;
+  height: 10px !important;
+  border-radius: 50% !important;
+  background: #09090b !important; /* Dark socket center core matching the grid background */
+  border: 2px solid var(--node-accent) !important; /* Outer ring matching node color */
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.5) !important;
+  z-index: 10 !important;
+}
+
+.react-flow__handle-left {
+  left: -5px !important;
+}
+
+.react-flow__handle-right {
+  right: -5px !important;
+}
+
+.react-flow__handle:hover {
+  transform: scale(1.3) !important;
+  box-shadow: 0 0 10px var(--node-accent) !important;
+  background: var(--node-accent) !important; /* Solid color socket fill on hover */
+}
+
+/* Connecting state */
+.react-flow__handle.connecting {
+  animation: handle-pulse 0.8s ease-in-out infinite !important;
+}
+
+@keyframes handle-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--node-accent-rgb), 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(var(--node-accent-rgb), 0); }
+}
+
+/* ═══════════════════════════════════════════════════════
+   Node Category Accent Colors
+   ═══════════════════════════════════════════════════════ */
+.node-input  { --node-accent: var(--color-input); --node-accent-rgb: var(--color-input-rgb); }
+.node-output { --node-accent: var(--color-output); --node-accent-rgb: var(--color-output-rgb); }
+.node-llm    { --node-accent: var(--color-llm); --node-accent-rgb: var(--color-llm-rgb); }
+.node-text   { --node-accent: var(--color-text); --node-accent-rgb: var(--color-text-rgb); }
+.node-api    { --node-accent: var(--color-api); --node-accent-rgb: var(--color-api-rgb); }
+.node-filter { --node-accent: var(--color-filter); --node-accent-rgb: var(--color-filter-rgb); }
+.node-merge  { --node-accent: var(--color-merge); --node-accent-rgb: var(--color-merge-rgb); }
+.node-timer  { --node-accent: var(--color-timer); --node-accent-rgb: var(--color-timer-rgb); }
+.node-note   { --node-accent: var(--color-note); --node-accent-rgb: var(--color-note-rgb); }
+
+/* ═══════════════════════════════════════════════════════
+   Note Node — Special Style
+   ═══════════════════════════════════════════════════════ */
+.note-node {
+  background: rgba(132, 204, 22, 0.06) !important;
+  border-color: rgba(132, 204, 22, 0.15) !important;
+}
+
+.note-node textarea {
+  background: transparent !important;
+  border: none !important;
+  color: var(--text-secondary) !important;
+  font-style: italic;
+  resize: both;
+}
+
+.note-node textarea:focus {
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
+}
+
+/* ═══════════════════════════════════════════════════════
+   Submit Button Area
+   ═══════════════════════════════════════════════════════ */
+.submit-bar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  z-index: 100;
+  padding: 0;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.submit-btn {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 36px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Inter', sans-serif;
+  letter-spacing: 0.5px;
+  color: #fff;
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 99px;
+  cursor: pointer;
+  transition: all var(--transition-smooth);
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.3);
+}
+
+.submit-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), transparent);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.submit-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+  background: linear-gradient(135deg, #5a67d8, #3182ce);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 32px rgba(79, 70, 229, 0.4);
+}
+
+.submit-btn:hover::before {
+  opacity: 1;
+}
+
+.submit-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.submit-btn-icon {
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+}
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   Alert / Response Modal
+   ═══════════════════════════════════════════════════════ */
+.alert-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fade-in 0.2s ease;
+}
+
+.alert-modal {
+  background: #18181b !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  padding: 28px 32px;
+  min-width: 360px;
+  max-width: 440px;
+  animation: modal-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.alert-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.alert-title-icon {
+  font-size: 20px;
+  color: var(--accent-start);
+  display: flex;
+  align-items: center;
+}
+
+.alert-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.alert-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  transition: all var(--transition-fast);
+}
+
+.alert-stat:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-active);
+}
+
+.alert-stat-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.alert-stat-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.alert-stat-value.is-dag {
+  color: var(--color-input) !important;
+  background: rgba(16, 185, 129, 0.1);
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.alert-stat-value.not-dag {
+  color: #ef4444 !important;
+  background: rgba(239, 68, 68, 0.1);
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.alert-close-btn {
+  width: 100%;
+  padding: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Inter', sans-serif;
+  color: #fff;
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--transition-smooth);
+  margin-top: 8px;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+}
+
+.alert-close-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, #5a67d8, #3182ce);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+}
+
+.alert-close-btn:active {
+  transform: translateY(0);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   Text Node — Dynamic Sizing & Variable Tags
+   ═══════════════════════════════════════════════════════ */
+.node-text.base-node {
+  transition: width 0.2s ease, box-shadow var(--transition-smooth),
+              border-color var(--transition-smooth), transform var(--transition-smooth);
+}
+
+.text-node-textarea {
+  width: 100% !important;
+  min-height: 36px;
+  max-height: 300px;
+  resize: none !important;
+  overflow-y: auto;
+  line-height: 1.6 !important;
+  font-size: 12px !important;
+  transition: height 0.15s ease;
+}
+
+.text-node-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.text-node-variable-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  font-size: 10px !important;
+  font-weight: 600;
+  color: var(--accent-end) !important;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  border-radius: 4px;
+  letter-spacing: 0.3px;
+}
+
+.text-node-variable-tag::before {
+  content: '⬤';
+  font-size: 5px;
+  color: var(--accent-end);
+}
+
+/* ═══════════════════════════════════════════════════════
+   Scrollbar
+   ═══════════════════════════════════════════════════════ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--text-muted);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
+
+/* ═══════════════════════════════════════════════════════
+   Canvas Context Menu
+   ═══════════════════════════════════════════════════════ */
+.canvas-context-menu {
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  padding: 8px;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: fade-in var(--transition-fast);
+}
+
+.context-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: flex-start; /* Align icon at the top of the description row */
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--transition-fast);
+}
+
+.context-menu-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.context-menu-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-start);
+  padding-top: 2px; /* Align icon nicely with first line */
+  flex-shrink: 0;
+}
+
+.context-menu-item-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.context-menu-item-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.context-menu-item-desc {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* ── Context Menu Search Field ── */
+.context-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  margin-bottom: 4px;
+}
+
+.context-menu-search input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  color: var(--text-primary);
+  outline: none;
+  font-family: 'Inter', sans-serif;
+}
+
+.context-menu-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.context-menu-search .search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.context-menu-no-results {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 12px 6px;
+}
+
+/* ── Welcome Guide ── */
+.canvas-welcome-guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  background: #18181b;
+  border: 1.5px dashed rgba(148, 163, 184, 0.12);
+  border-radius: var(--radius-lg);
+  padding: 32px 40px;
+  max-width: 320px;
+  pointer-events: none;
+  animation: fade-in 0.4s ease;
+  z-index: 5;
+}
+
+.welcome-icon {
+  color: var(--accent-start);
+  margin-bottom: 14px;
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.canvas-welcome-guide h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+  letter-spacing: 0.2px;
+}
+
+.canvas-welcome-guide p {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin: 0;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 2px rgba(124, 58, 237, 0.2)); }
+  50% { transform: scale(1.1); filter: drop-shadow(0 0 10px rgba(124, 58, 237, 0.6)); }
+}
+
+/* ── Keyboard Shortcuts Guide ── */
+.shortcuts-toggle-btn {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  transition: all var(--transition-smooth);
+  z-index: 10;
+}
+
+.shortcuts-toggle-btn:hover,
+.shortcuts-toggle-btn.active {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.15);
+  background: #222225;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  transform: translateY(-1px);
+}
+
+.shortcuts-panel {
+  position: absolute;
+  top: 64px;
+  right: 20px;
+  width: 290px;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  padding: 16px;
+  z-index: 10;
+  animation: slide-up 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.shortcuts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.shortcuts-header h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.shortcuts-header button {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+}
+
+.shortcuts-header button:hover {
+  color: var(--text-primary);
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 16px; /* Spacing between key column and description column */
+  padding: 4px 0;
+}
+
+.shortcut-key {
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--text-primary);
+  white-space: nowrap; /* Prevent key text wrapping */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px; /* Align description columns */
+}
+
+.shortcut-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  flex: 1;
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(10px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+
+
+/* ═══════════════════════════════════════════════════════
+   UI/UX Upgrades (Edge Deletes, Separators, Tooltips, Ports)
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Custom Edge Hover & Deletion ── */
+.react-flow__edge:hover .edge-delete-btn {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.edge-delete-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edge-delete-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #94a3b8;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: scale(0.85);
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  padding: 0;
+  pointer-events: auto;
+}
+
+.edge-delete-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+  transform: scale(1.1);
+}
+
+/* ── Grouped Toolbar Separators & Headings ── */
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.toolbar-group:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.toolbar-group-label {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-right: 4px;
+  opacity: 0.6;
+  user-select: none;
+}
+
+/* ── Premium Pill Tooltips ── */
+.draggable-node {
+  position: relative;
+}
+
+.draggable-node::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: -36px;
+  left: 50%;
+  transform: translate(-50%, 6px);
+  background: rgba(15, 18, 25, 0.95);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 1000;
+  letter-spacing: 0.1px;
+}
+
+.draggable-node:hover::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Hide tooltips completely during drag/active so they aren't captured in HTML5 drag ghost image */
+.draggable-node:active::after,
+.draggable-node.dragging::after {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* ── Prevent Blur and Lag During Canvas Drag ── */
+/* Disabling transitions, backdrop filters, and hover translations while dragging prevents pixel blur and improves framerate */
+.react-flow__node.dragging .base-node {
+  transition: none !important;
+  transform: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(20, 20, 25, 0.96) !important;
+  box-shadow: 0 12px 40px -10px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* ── Magnetic Port Pulsing ── */
+.react-flow__handle.react-flow__handle-valid {
+  transform: scale(1.4) !important;
+  background: var(--node-accent) !important;
+  box-shadow: 0 0 12px var(--node-accent) !important;
+}
+
+/* ═══════════════════════════════════════════════════════
+   Responsive Design / Media Queries
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Tablet & Small Laptop (≤1024px) ── */
+@media (max-width: 1024px) {
+  .toolbar {
+    padding: 8px 16px;
+    gap: 10px;
+  }
+
+  .toolbar-title {
+    font-size: 10px;
+    padding-right: 12px;
+    letter-spacing: 1.2px;
+  }
+
+  .draggable-node {
+    padding: 7px 12px;
+  }
+
+  .base-node {
+    min-width: 210px !important;
+  }
+
+  .shortcuts-panel {
+    width: 260px;
+  }
+}
+
+/* ── Mobile & Tablet (≤768px) ── */
+@media (max-width: 768px) {
+
+  /* ─ Toolbar: compact, scrollable pill bar ─ */
+  .toolbar {
+    top: 12px;
+    width: 94%;
+    padding: 6px 10px;
+    gap: 6px;
+    border-radius: 20px;
+  }
+
+  .toolbar-title {
+    display: none;
+  }
+
+  .toolbar-nodes {
+    overflow-x: auto;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .toolbar-nodes::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toolbar-group {
+    padding: 0 4px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-group-label {
+    font-size: 8px;
+    margin-right: 2px;
+  }
+
+  .draggable-node {
+    padding: 5px 10px;
+    gap: 4px;
+    border-radius: 6px;
+  }
+
+  .draggable-node-label {
+    font-size: 11px !important;
+  }
+
+  /* Hide pill tooltips on mobile — they get in the way */
+  .draggable-node::after {
+    display: none !important;
+  }
+
+  /* ─ Hide MiniMap on mobile (too small to be useful) ─ */
+  .react-flow__minimap {
+    display: none !important;
+  }
+
+  /* ─ Controls: move above submit button, make horizontal ─ */
+  .react-flow__controls {
+    left: 12px !important;
+    bottom: 80px !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+    padding: 5px !important;
+    border-radius: 12px !important;
+  }
+
+  .react-flow__controls-button {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 8px !important;
+  }
+
+  .react-flow__controls-button svg {
+    width: 12px !important;
+    height: 12px !important;
+  }
+
+  /* ─ Submit Button: full-width bottom bar ─ */
+  .submit-bar {
+    bottom: 16px;
+    width: 92%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .submit-btn {
+    padding: 14px 24px;
+    font-size: 13px;
+    width: 100%;
+    justify-content: center;
+    border-radius: 14px;
+  }
+
+  /* ─ Base node cards: narrower on mobile ─ */
+  .base-node {
+    min-width: 200px !important;
+  }
+
+  /* ─ Alert Modal: fit within mobile viewport ─ */
+  .alert-modal {
+    min-width: unset;
+    width: 90vw;
+    max-width: 400px;
+    padding: 24px 20px;
+  }
+
+  /* ─ Welcome guide: slightly smaller ─ */
+  .canvas-welcome-guide {
+    padding: 24px 28px;
+    max-width: 280px;
+  }
+
+  .canvas-welcome-guide h3 {
+    font-size: 15px;
+  }
+
+  .canvas-welcome-guide p {
+    font-size: 11px;
+  }
+
+  /* ─ Shortcuts toggle: reposition near controls ─ */
+  .shortcuts-toggle-btn {
+    top: auto;
+    bottom: 80px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .shortcuts-panel {
+    top: auto;
+    bottom: 120px;
+    right: 12px;
+    width: 260px;
+  }
+
+  /* ─ Context menu: don't overflow screen ─ */
+  .canvas-context-menu {
+    max-width: 85vw;
+  }
+}
+
+/* ── Small Phone (≤480px) ── */
+@media (max-width: 480px) {
+
+  .toolbar {
+    top: 8px;
+    width: 97%;
+    padding: 5px 6px;
+    gap: 4px;
+    border-radius: 16px;
+  }
+
+  .toolbar-group {
+    padding: 0 3px;
+    gap: 3px;
+    border-right-color: rgba(255, 255, 255, 0.05);
+  }
+
+  .toolbar-group-label {
+    display: none;
+  }
+
+  .draggable-node {
+    padding: 5px 8px;
+    gap: 3px;
+  }
+
+  .draggable-node-label {
+    font-size: 10px !important;
+  }
+
+  .draggable-node-icon {
+    font-size: 12px;
+  }
+
+  /* ─ Controls: even more compact ─ */
+  .react-flow__controls {
+    left: 8px !important;
+    bottom: 72px !important;
+    padding: 4px !important;
+    border-radius: 10px !important;
+  }
+
+  .react-flow__controls-button {
+    width: 26px !important;
+    height: 26px !important;
+  }
+
+  .react-flow__controls-button svg {
+    width: 10px !important;
+    height: 10px !important;
+  }
+
+  /* ─ Submit: tighter bottom margin ─ */
+  .submit-bar {
+    bottom: 10px;
+    width: 95%;
+  }
+
+  .submit-btn {
+    padding: 12px 16px;
+    font-size: 12px;
+    border-radius: 12px;
+    letter-spacing: 0.3px;
+  }
+
+  /* ─ Nodes: narrower ─ */
+  .base-node {
+    min-width: 180px !important;
+  }
+
+  /* ─ Alert Modal: tight mobile ─ */
+  .alert-modal {
+    width: 94vw;
+    padding: 20px 16px;
+    border-radius: 12px !important;
+  }
+
+  .alert-title {
+    font-size: 16px;
+  }
+
+  .alert-stat-label {
+    font-size: 10px;
+  }
+
+  .alert-stat-value {
+    font-size: 17px;
+  }
+
+  /* ─ Welcome guide: compact ─ */
+  .canvas-welcome-guide {
+    padding: 20px 22px;
+    max-width: 240px;
+  }
+
+  .canvas-welcome-guide h3 {
+    font-size: 14px;
+  }
+
+  .canvas-welcome-guide p {
+    font-size: 10px;
+  }
+
+  /* ─ Shortcuts panel: full-width on tiny phones ─ */
+  .shortcuts-toggle-btn {
+    bottom: 72px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .shortcuts-toggle-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .shortcuts-panel {
+    bottom: 108px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+}
